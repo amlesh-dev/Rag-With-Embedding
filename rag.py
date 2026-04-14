@@ -1,12 +1,11 @@
 import os
-
-import anthropic
+import google.generativeai as genai
 
 from db import retrieve
 from embeddings import embed, embed_batch
 import db
 
-_anthropic_client: anthropic.Anthropic | None = None
+_model = None
 
 SYSTEM_PROMPT = (
     "You are a helpful assistant. Answer the user's question using ONLY the provided "
@@ -15,11 +14,19 @@ SYSTEM_PROMPT = (
 )
 
 
-def _get_client() -> anthropic.Anthropic:
-    global _anthropic_client
-    if _anthropic_client is None:
-        _anthropic_client = anthropic.Anthropic(api_key=os.environ["ANTHROPIC_API_KEY"])
-    return _anthropic_client
+def _get_model():
+    global _model
+    if _model is None:
+        api_key = os.getenv("GOOGLE_API_KEY")
+        if not api_key:
+            raise ValueError("GOOGLE_API_KEY environment variable is not set")
+        genai.configure(api_key=api_key)
+        model_name = os.getenv("GEMINI_MODEL", "gemini-1.5-flash")
+        _model = genai.GenerativeModel(
+            model_name=model_name,
+            system_instruction=SYSTEM_PROMPT
+        )
+    return _model
 
 
 # ---------------------------------------------------------------------------
@@ -51,7 +58,7 @@ def query(question: str, top_k: int | None = None) -> dict:
     Full RAG pipeline:
       1. Embed the question.
       2. Retrieve top-k relevant chunks from MongoDB.
-      3. Build a prompt with context and call Claude.
+      3. Build a prompt with context and call Gemini.
       4. Return the answer and the source chunks.
     """
     if top_k is None:
@@ -80,16 +87,11 @@ def query(question: str, top_k: int | None = None) -> dict:
         f"Question: {question}"
     )
 
-    # Step 4 – call Claude
-    client = _get_client()
-    response = client.messages.create(
-        model="claude-sonnet-4-6",
-        max_tokens=1024,
-        system=SYSTEM_PROMPT,
-        messages=[{"role": "user", "content": user_message}],
-    )
+    # Step 4 – call Gemini
+    model = _get_model()
+    response = model.generate_content(user_message)
 
-    answer = response.content[0].text
+    answer = response.text
 
     return {
         "answer": answer,

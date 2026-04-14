@@ -1,23 +1,35 @@
 import os
-from sentence_transformers import SentenceTransformer
+import google.generativeai as genai
 
-_model = None
+_initialized = False
 
-
-def get_model() -> SentenceTransformer:
-    """Lazy-load the embedding model once."""
-    global _model
-    if _model is None:
-        model_name = os.getenv("EMBEDDING_MODEL", "all-MiniLM-L6-v2")
-        _model = SentenceTransformer(model_name)
-    return _model
-
+def _init_genai():
+    global _initialized
+    if not _initialized:
+        api_key = os.getenv("GOOGLE_API_KEY")
+        if not api_key:
+            raise ValueError("GOOGLE_API_KEY environment variable is not set")
+        genai.configure(api_key=api_key)
+        _initialized = True
 
 def embed(text: str) -> list[float]:
-    """Embed a single string and return as a plain Python list."""
-    return get_model().encode(text, convert_to_numpy=True).tolist()
-
+    """Embed a single string using Google Gemini embeddings."""
+    _init_genai()
+    model = os.getenv("EMBEDDING_MODEL", "models/embedding-001")
+    result = genai.embed_content(
+        model=model,
+        content=text,
+        task_type="retrieval_query"
+    )
+    return result['embedding']
 
 def embed_batch(texts: list[str]) -> list[list[float]]:
-    """Embed a list of strings and return as a list of plain Python lists."""
-    return get_model().encode(texts, convert_to_numpy=True).tolist()
+    """Embed a list of strings using Google Gemini embeddings."""
+    _init_genai()
+    model = os.getenv("EMBEDDING_MODEL", "models/embedding-001")
+    result = genai.embed_content(
+        model=model,
+        content=texts,
+        task_type="retrieval_document"
+    )
+    return result['embedding']

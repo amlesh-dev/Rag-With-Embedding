@@ -1,6 +1,5 @@
 flask
 pymongo
-sentence-transformers
-anthropic
+google-generativeai
 python-dotenv
 numpy
