@@ -1,0 +1,6 @@
+flask
+pymongo
+sentence-transformers
+anthropic
+python-dotenv
+numpy
